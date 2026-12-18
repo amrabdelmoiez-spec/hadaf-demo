@@ -1,0 +1,51 @@
+name: Build demo and APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['Hadaf-Android-Project.zip','picks.json','apply.py','.github/workflows/build.yml']
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build
+        run: |
+          pip install -q pillow
+          unzip -q Hadaf-Android-Project.zip
+          python3 apply.py
+          rm -f picks-sheet.jpg
+          cd app
+          npm install
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Hadaf-LIVE.apk
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete demo -y --cleanup-tag || true
+          gh release create demo Hadaf-LIVE.apk -t "Hadaf LIVE demo" -n "Demo prototype. Sample photos and clips are openly licensed, see vid/CREDITS.txt in the app."
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/www
+      - id: dep
+        uses: actions/deploy-pages@v4
